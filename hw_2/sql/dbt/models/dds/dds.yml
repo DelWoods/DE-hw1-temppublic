@@ -1,0 +1,12 @@
+version: 2
+
+models:
+  - name: message_labels_hist
+    description: SCD2 history of the moderation label per message (valid_from/valid_to by labeled_at).
+    columns:
+      - name: version_id
+        tests: [unique, not_null]
+      - name: raw_text_id
+        tests: [not_null]
+      - name: valid_from
+        tests: [not_null]

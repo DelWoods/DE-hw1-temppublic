@@ -1,0 +1,4 @@
+# installed into /home/airflow/dbt_venv of the Airflow image (see Dockerfile).
+# Airflow itself, the postgres provider, psycopg2 and requests come with apache/airflow:2.10.5-python3.11.
+dbt-core==1.8.9
+dbt-postgres==1.8.2

@@ -1,0 +1,7 @@
+version: 2
+
+models:
+  - name: stg_messages
+    description: Typed messages of every raw batch, deduplicated inside a batch; reject_reason flags bad records.
+  - name: stg_labels
+    description: Typed label events of every raw batch, deduplicated inside a batch.

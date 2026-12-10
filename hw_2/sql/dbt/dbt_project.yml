@@ -1,0 +1,31 @@
+name: toxicity
+version: "1.0.0"
+config-version: 2
+profile: toxicity
+
+model-paths: ["models"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+vars:
+  # batch processed by an incremental run, passed by the DAG: --vars '{"batch_id": "2026-12-02"}'.
+  # default = "everything": a manual `dbt build --full-refresh` rebuilds ODS from all raw batches.
+  batch_id: "9999-12-31"
+
+models:
+  toxicity:
+    staging:            # typed + deduplicated raw, all batches
+      +schema: stg
+      +materialized: view
+    intermediate:       # validation logic shared by ods models
+      +materialized: ephemeral
+    ods:                # current state, incremental
+      +schema: ods
+    dds:                # SCD2 presentation over the snapshot
+      +schema: dds
+      +materialized: view
+
+tests:
+  toxicity:
+    +severity: error    # any failed test fails `dbt build` -> the Airflow task is failed
