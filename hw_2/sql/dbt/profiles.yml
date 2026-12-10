@@ -1,0 +1,13 @@
+# all connection settings come from the environment (docker-compose), no secrets in git
+toxicity:
+  target: dwh
+  outputs:
+    dwh:
+      type: postgres
+      host: "{{ env_var('DWH_HOST') }}"
+      port: "{{ env_var('DWH_PORT', '5432') | int }}"
+      user: "{{ env_var('DWH_USER') }}"
+      password: "{{ env_var('DWH_PASSWORD') }}"
+      dbname: "{{ env_var('DWH_DB', 'dwh') }}"
+      schema: public
+      threads: 2

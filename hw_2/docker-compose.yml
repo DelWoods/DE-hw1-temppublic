@@ -1,0 +1,123 @@
+# Airflow (dbt), Postgres warehouse
+x-airflow-common: &airflow-common
+  build: .
+  image: hw2-airflow-dbt:2.10.5
+  env_file:
+    - .env
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-}
+    AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    # connection + variable come from the environment, nothing is stored in git:
+    AIRFLOW_CONN_DWH_POSTGRES: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/dwh
+    AIRFLOW_VAR_SOURCE_API_URL: http://source-api:8001
+    # dbt (profiles.yml reads these with env_var); 
+    # target/logs go to /tmp, the mounted project stays clean:
+    DWH_HOST: postgres
+    DWH_PORT: "5432"
+    DWH_USER: ${POSTGRES_USER}
+    DWH_PASSWORD: ${POSTGRES_PASSWORD}
+    DWH_DB: dwh
+    DBT_PROFILES_DIR: /opt/airflow/dbt
+    DBT_TARGET_PATH: /tmp/dbt_target
+    DBT_LOG_PATH: /tmp/dbt_logs
+    DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+    PYTHONPATH: /opt/airflow
+  volumes:
+    - ./src/dags:/opt/airflow/dags
+    - ./src:/opt/airflow/src
+    - ./sql/dbt:/opt/airflow/dbt
+    - airflow_logs:/opt/airflow/logs
+  depends_on: &airflow-depends
+    postgres:
+      condition: service_healthy
+    source-api:
+      condition: service_healthy
+
+services:
+  # warehouse (db dwh) + airflow metadata (db airflow)
+  postgres:
+    image: postgres:16.6
+    container_name: hw2-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: dwh
+    ports:
+      - "5433:5432"
+    volumes:
+      - hw2_pg_data:/var/lib/postgresql/data
+      - ./sql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d dwh"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # source: two feeds (messages, labels) served by published_at window
+  source-api:
+    build: ./src/source_api
+    container_name: hw2-source-api
+    ports:
+      - "8002:8001"
+    volumes:
+      - ./sample_data:/app/sample_data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  airflow-init:
+    <<: *airflow-common
+    container_name: hw2-airflow-init
+    command: version
+    environment:
+      <<: *airflow-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_ADMIN_USER}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: hw2-airflow-webserver
+    command: webserver
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-depends
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: hw2-airflow-scheduler
+    command: scheduler
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8974/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-depends
+      airflow-init:
+        condition: service_completed_successfully
+
+volumes:
+  hw2_pg_data:
+  airflow_logs:

@@ -1,0 +1,48 @@
+version: 2
+
+models:
+  - name: messages
+    description: ODS messages, one row per message (append-only source, insert of new keys only).
+    columns:
+      - name: raw_text_id
+        description: Business key of the message.
+        tests: [unique, not_null]
+      - name: text_raw
+        tests: [not_null]
+      - name: dataset_id
+        tests: [not_null]
+      - name: published_at
+        tests: [not_null]
+
+  - name: message_labels
+    description: Current moderation label per message (latest labeled_at wins, late events ignored).
+    columns:
+      - name: raw_text_id
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              to: ref('messages')
+              field: raw_text_id
+      - name: is_toxic
+        tests:
+          - accepted_values:
+              values: [0, 1]
+              quote: false
+      - name: is_revoked
+        tests: [not_null]
+      - name: labeled_at
+        tests: [not_null]
+
+  - name: quarantine
+    description: Rejected records with the reason; original payload stays in raw.
+    columns:
+      - name: source_feed
+        tests:
+          - accepted_values:
+              values: [messages, labels]
+      - name: reject_reason
+        tests:
+          - not_null
+          - accepted_values:
+              values: [empty_text, negative_counter, unknown_op, is_toxic_out_of_range, empty_label, orphan_label]

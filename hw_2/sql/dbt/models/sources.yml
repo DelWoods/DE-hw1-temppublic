@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Records exactly as the source API returned them; one copy per batch (batch_id = source day).
+    schema: raw
+    tables:
+      - name: messages
+        description: Append-only messages feed (payload jsonb, all values as text).
+      - name: labels
+        description: Moderation label events feed (SET / REVOKE).
