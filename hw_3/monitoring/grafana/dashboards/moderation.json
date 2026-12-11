@@ -1,0 +1,645 @@
+{
+  "uid": "toxicity-moderation-mart",
+  "title": "Toxicity moderation — mart",
+  "description": "HW3: дашборд по витрине mart.agg_moderation_hourly / mart.fct_message_moderation",
+  "tags": [
+    "toxicity",
+    "moderation",
+    "hw3"
+  ],
+  "timezone": "utc",
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "",
+  "time": {
+    "from": "2026-12-01T00:00:00.000Z",
+    "to": "2026-12-04T00:00:00.000Z"
+  },
+  "timepicker": {},
+  "templating": {
+    "list": [
+      {
+        "name": "platform",
+        "label": "Источник (source_platform)",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "dwh"
+        },
+        "query": "SELECT DISTINCT source_platform FROM mart.agg_moderation_hourly ORDER BY 1",
+        "definition": "SELECT DISTINCT source_platform FROM mart.agg_moderation_hourly ORDER BY 1",
+        "multi": true,
+        "includeAll": true,
+        "refresh": 1,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Сообщений, шт",
+      "description": "Число опубликованных сообщений в выбранном интервале и источниках: SUM(messages_cnt).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dwh"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dwh"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT COALESCE(SUM(messages_cnt), 0) AS \"Сообщений, шт\"\nFROM mart.agg_moderation_hourly\nWHERE hour_ts >= $__timeFrom() AND hour_ts < $__timeTo() AND source_platform IN ($platform)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Доля токсичных, %",
+      "description": "SUM(toxic_cnt) / SUM(labeled_cnt) * 100. Знаменатель — только сообщения с решением модератора (is_toxic = 0/1). Доля считается из сумм счётчиков, а не как среднее долей по часам.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dwh"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dwh"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT ROUND(100.0 * SUM(toxic_cnt) / NULLIF(SUM(labeled_cnt), 0), 1) AS \"Доля токсичных, %\"\nFROM mart.agg_moderation_hourly\nWHERE hour_ts >= $__timeFrom() AND hour_ts < $__timeTo() AND source_platform IN ($platform)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 20
+              },
+              {
+                "color": "red",
+                "value": 35
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Без решения модератора, %",
+      "description": "SUM(unlabeled_cnt) / SUM(messages_cnt) * 100: метка без is_toxic, отозванная метка (REVOKE) или метки ещё нет.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dwh"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dwh"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT ROUND(100.0 * SUM(unlabeled_cnt) / NULLIF(SUM(messages_cnt), 0), 1) AS \"Без решения, %\"\nFROM mart.agg_moderation_hourly\nWHERE hour_ts >= $__timeFrom() AND hour_ts < $__timeTo() AND source_platform IN ($platform)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 30
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Перемаркировано / отозвано, шт",
+      "description": "relabeled_cnt: сообщения, у метки которых больше одной версии SCD2 (перемаркировка или отзыв). revoked_cnt: метка отозвана.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dwh"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dwh"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT COALESCE(SUM(relabeled_cnt), 0) AS \"Перемаркировано, шт\",\n       COALESCE(SUM(revoked_cnt), 0) AS \"Отозвано, шт\"\nFROM mart.agg_moderation_hourly\nWHERE hour_ts >= $__timeFrom() AND hour_ts < $__timeTo() AND source_platform IN ($platform)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Динамика по часам: сообщения (шт) и доля токсичных (%)",
+      "description": "Столбцы — SUM(messages_cnt) за час, шт (левая ось). Линия — SUM(toxic_cnt)/SUM(labeled_cnt)*100 за час, % (правая ось). Часы без сообщений пропущены.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dwh"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dwh"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT hour_ts AS time,\n       SUM(messages_cnt) AS \"Сообщений, шт\",\n       ROUND(100.0 * SUM(toxic_cnt) / NULLIF(SUM(labeled_cnt), 0), 1) AS \"Доля токсичных, %\"\nFROM mart.agg_moderation_hourly\nWHERE hour_ts >= $__timeFrom() AND hour_ts < $__timeTo() AND source_platform IN ($platform)\nGROUP BY 1\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "spanNulls": false,
+            "axisLabel": "шт"
+          },
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Доля токсичных, %"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "custom.drawStyle",
+                "value": "line"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "%"
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "always"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "barchart",
+      "title": "Доля токсичных по источникам, %",
+      "description": "SUM(toxic_cnt)/SUM(labeled_cnt)*100 по source_platform. Источники без единого решения модератора (labeled = 0) не показаны.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dwh"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dwh"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT source_platform AS \"Источник\",\n       ROUND(100.0 * SUM(toxic_cnt) / SUM(labeled_cnt), 1) AS \"Доля токсичных, %\"\nFROM mart.agg_moderation_hourly\nWHERE hour_ts >= $__timeFrom() AND hour_ts < $__timeTo() AND source_platform IN ($platform)\nGROUP BY 1\nHAVING SUM(labeled_cnt) > 0\nORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "min": 0,
+          "max": 100,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "always",
+        "xField": "Источник",
+        "legend": {
+          "showLegend": false
+        },
+        "barWidth": 0.7
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Сравнение источников",
+      "description": "Счётчики по source_platform (шт) и доли из сумм: токсичных = toxic/labeled, без решения = unlabeled/messages.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dwh"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dwh"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT source_platform AS \"Источник\",\n       SUM(messages_cnt) AS \"Сообщений, шт\",\n       SUM(labeled_cnt) AS \"С решением, шт\",\n       SUM(toxic_cnt) AS \"Токсичных, шт\",\n       ROUND(100.0 * SUM(toxic_cnt) / NULLIF(SUM(labeled_cnt), 0), 1) AS \"Доля токсичных, %\",\n       ROUND(100.0 * SUM(unlabeled_cnt) / SUM(messages_cnt), 1) AS \"Без решения, %\",\n       SUM(relabeled_cnt) AS \"Перемаркировано, шт\"\nFROM mart.agg_moderation_hourly\nWHERE hour_ts >= $__timeFrom() AND hour_ts < $__timeTo() AND source_platform IN ($platform)\nGROUP BY 1\nORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*%"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "gradient"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Типы токсичности (детали)",
+      "description": "Из детальной витрины fct_message_moderation: токсичные сообщения по toxicity_type, шт и % от токсичных в выборке.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dwh"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 8,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dwh"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT COALESCE(toxicity_type, '(тип не указан)') AS \"Тип\",\n       COUNT(*) AS \"Сообщений, шт\",\n       ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS \"Доля, %\"\nFROM mart.fct_message_moderation\nWHERE label_status = 'toxic' AND hour_ts >= $__timeFrom() AND hour_ts < $__timeTo() AND source_platform IN ($platform)\nGROUP BY 1\nORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Доля, %"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Последние токсичные сообщения (детали)",
+      "description": "50 последних по published_at токсичных сообщений из fct_message_moderation. Версий метки > 1 — метка менялась.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dwh"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 24,
+        "w": 16,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dwh"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT published_at AS \"Опубликовано\",\n       source_platform AS \"Источник\",\n       COALESCE(toxicity_type, '—') AS \"Тип\",\n       moderator AS \"Модератор\",\n       n_versions AS \"Версий метки\",\n       text_raw AS \"Текст\"\nFROM mart.fct_message_moderation\nWHERE label_status = 'toxic' AND hour_ts >= $__timeFrom() AND hour_ts < $__timeTo() AND source_platform IN ($platform)\nORDER BY published_at DESC\nLIMIT 50"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Текст"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 520
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Опубликовано"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              },
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    }
+  ]
+}
