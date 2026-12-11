@@ -1,0 +1,13 @@
+version: 2
+
+sources:
+  - name: ods
+    description: HW2 ODS (same database dwh, built by the HW2 DAG)
+    tables:
+      - name: messages
+        description: One row per message (append-only feed). first_batch_id = HW2 day that loaded it.
+  - name: dds
+    description: HW2 DDS (view over snapshots.message_labels_scd2)
+    tables:
+      - name: message_labels_hist
+        description: SCD2 history of the moderation label, one row per version (valid_from = labeled_at).

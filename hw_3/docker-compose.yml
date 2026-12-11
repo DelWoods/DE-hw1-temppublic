@@ -1,0 +1,63 @@
+# Both services join the network of the running HW2 stack
+# e.g. project hw_2, container hw2-postgres, db dwh
+name: hw3
+
+services:
+  # one-shot mart build: docker compose run --rm dbt build
+  dbt:
+    build:
+      context: .
+      dockerfile: Dockerfile.dbt
+    image: hw3-dbt:1.8.2
+    profiles: ["tools"]
+    env_file:
+      # POSTGRES_USER / POSTGRES_PASSWORD of the HW2 warehouse: 
+      - .env
+      # GRAFANA_DB_USER / GRAFANA_DB_PASSWORD: 
+      - ../hw_2/.env 
+    environment:
+      DWH_HOST: hw2-postgres
+      DWH_PORT: "5432"
+      DWH_DB: dwh
+      DBT_PROFILES_DIR: /dbt
+      # artifacts outside the mounted project:
+      DBT_TARGET_PATH: /tmp/dbt_target
+      DBT_LOG_PATH: /tmp/dbt_logs
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+    volumes:
+      - ./dbt:/dbt
+    networks: [hw2]
+
+  # BI: datasource + dashboar, both provisioned from ./monitoring/grafana
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: hw3-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_LOG_LEVEL: warn
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/moderation.json
+      # read by provisioning/datasources/datasources.yml:
+      GRAFANA_DB_USER: ${GRAFANA_DB_USER}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - hw3_grafana_data:/var/lib/grafana
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    networks: [hw2]
+
+networks:
+  hw2:
+    name: hw_2_default
+    external: true
+
+volumes:
+  hw3_grafana_data:

@@ -1,0 +1,20 @@
+apiVersion: 1
+
+# HW2 warehouse dwh (container hw2-postgres), read-only role created by dbt (macros/prepare_warehouse.sql)
+datasources:
+  - name: DWH mart
+    type: grafana-postgresql-datasource
+    uid: dwh
+    access: proxy
+    url: hw2-postgres:5432
+    user: ${GRAFANA_DB_USER}
+    isDefault: true
+    editable: false
+    jsonData:
+      database: dwh
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+      maxOpenConns: 5
+    secureJsonData:
+      password: ${GRAFANA_DB_PASSWORD}

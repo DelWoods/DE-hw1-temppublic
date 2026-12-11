@@ -1,0 +1,49 @@
+version: 2
+
+models:
+  - name: fct_message_moderation
+    description: "Detail mart: one row per message (key raw_text_id) with its moderation label known at as_of."
+    columns:
+      - name: raw_text_id
+        description: Message key
+        tests: [unique, not_null]
+      - name: hour_ts
+        description: Hour of publication (date_trunc('hour', published_at))
+        tests: [not_null]
+      - name: source_platform
+        tests: [not_null]
+      - name: label_status
+        description: toxic / non_toxic / undecided / revoked / no_label
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['toxic', 'non_toxic', 'undecided', 'revoked', 'no_label']
+      - name: n_versions
+        description: Number of SCD2 label versions known at as_of (>1 = relabeled or revoked)
+        tests: [not_null]
+
+  - name: agg_moderation_hourly
+    description: "Aggregate mart: one row per (hour_ts, source_platform). Additive counters only."
+    columns:
+      - name: hour_ts
+        tests: [not_null]
+      - name: source_platform
+        tests: [not_null]
+      - name: messages_cnt
+        description: Messages published in the hour (count)
+        tests: [not_null]
+      - name: labeled_cnt
+        description: Messages whose current label has a decision is_toxic in (0, 1) (count)
+        tests: [not_null]
+      - name: toxic_cnt
+        description: Messages whose current label is toxic (count). Toxic share = sum(toxic_cnt) / sum(labeled_cnt)
+        tests: [not_null]
+      - name: unlabeled_cnt
+        description: Messages without a decision - undecided, revoked or not labeled yet (count)
+        tests: [not_null]
+      - name: revoked_cnt
+        description: Messages whose label was revoked (count)
+        tests: [not_null]
+      - name: relabeled_cnt
+        description: Messages whose label has more than one version (count)
+        tests: [not_null]

@@ -1,0 +1,31 @@
+name: moderation_mart
+version: "1.0.0"
+config-version: 2
+profile: moderation_mart
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+# mart/meta schemas, build log table and the Grafana read-only role in the HW2 warehouse
+on-run-start:
+  - "{{ prepare_warehouse() }}"
+
+vars:
+  # state of the input the mart is built for: messages loaded and label versions valid
+  # at the end of this day. Default = everything (the final HW2 state).
+  # Replay of the HW2 days: --vars '{as_of: 2026-12-01}', then 2026-12-02, 2026-12-03.
+  as_of: "9999-12-31"
+
+models:
+  moderation_mart:
+    intermediate:
+      +materialized: ephemeral
+    marts:
+      +schema: mart
+      +grants:                # re-applied after every rebuild of a table
+        select: ["{{ env_var('GRAFANA_DB_USER') }}"]
+
+tests:
+  moderation_mart:
+    +severity: error
